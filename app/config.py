@@ -42,16 +42,36 @@ class Settings(BaseModel):
     )
 
     # Phase 2: Local Ollama / NL-to-SQL settings (Turkish & English ready)
-    ollama_base_url: str = Field(
-        default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    ollama_url: str = Field(
+        default_factory=lambda: os.getenv(
+            "OLLAMA_URL",
+            os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
+        ).rstrip("/")
     )
-    ollama_default_model: str = Field(
-        default_factory=lambda: os.getenv("OLLAMA_DEFAULT_MODEL", "qwen2.5-coder:7b")
+    ollama_model: str = Field(
+        default_factory=lambda: os.getenv(
+            "OLLAMA_MODEL",
+            os.getenv("OLLAMA_DEFAULT_MODEL", "llama3"),
+        )
+    )
+    ollama_timeout_seconds: float = Field(
+        default_factory=lambda: float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "60"))
+    )
+    nl2sql_max_retries: int = Field(
+        default_factory=lambda: int(os.getenv("NL2SQL_MAX_RETRIES", "2"))
     )
     default_language: Literal["en", "tr"] = Field(
         default_factory=lambda: "tr" if os.getenv("DEFAULT_LANGUAGE", "en").lower() == "tr" else "en"
     )
     supported_languages: tuple[str, ...] = ("en", "tr")
+
+    @property
+    def ollama_base_url(self) -> str:
+        return self.ollama_url
+
+    @property
+    def ollama_default_model(self) -> str:
+        return self.ollama_model
 
     @property
     def is_sqlite(self) -> bool:

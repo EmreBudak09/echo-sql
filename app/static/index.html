@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EchoSQL — Database Detective</title>
   <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -12,13 +13,13 @@
       <div class="logo-mark" aria-hidden="true">E</div>
       <div>
         <h1>EchoSQL</h1>
-        <p class="subtitle">Database Detective &middot; Read-Only SQL Console</p>
+        <p class="subtitle">Database Detective &middot; NL2SQL &amp; Read-Only Console</p>
       </div>
     </div>
 
     <div class="topbar-meta">
       <span id="dbStatusBadge" class="status-pill status-loading">Connecting...</span>
-      <span class="meta-pill" title="Phase 2 NL-to-SQL locale readiness">EN / TR Ready</span>
+      <span class="meta-pill" title="Turkish &amp; English NL2SQL supported">EN / TR NL2SQL</span>
     </div>
   </header>
 
@@ -38,11 +39,48 @@
       </div>
     </aside>
 
-    <!-- Main Panel: Editor + Results & Query Plan -->
+    <!-- Main Panel: NL Detective Bar + SQL Editor + Output Tabs -->
     <main class="main-panel">
+      <!-- Natural Language Detective Bar -->
+      <section class="nl-card">
+        <div class="nl-header">
+          <div class="nl-title-wrap">
+            <span class="nl-badge">AI</span>
+            <h2>Natural Language Detective</h2>
+          </div>
+
+          <div class="ollama-controls">
+            <span id="ollamaStatusDot" class="status-dot dot-loading" title="Checking Ollama..."></span>
+            <span id="ollamaStatusLabel" class="ollama-status-text">Checking Ollama...</span>
+            <select id="modelSelect" class="model-select" title="Select local Ollama model" aria-label="Select Ollama model">
+              <option value="llama3">llama3</option>
+            </select>
+            <button id="refreshLlmBtn" class="icon-btn" title="Refresh Ollama models" aria-label="Refresh Ollama models">&#8635;</button>
+          </div>
+        </div>
+
+        <form id="nlForm" class="nl-input-row">
+          <input
+            id="nlInput"
+            type="text"
+            autocomplete="off"
+            placeholder="Ask in Turkish or English... e.g. En çok iptal edilen 5 şehir hangisi?"
+          />
+          <button id="askRunBtn" type="submit" class="btn-ai">
+            <span>&#10024; Ask &amp; Run</span>
+          </button>
+        </form>
+
+        <div class="nl-chips-row">
+          <span class="samples-label">Try:</span>
+          <div id="nlChips" class="nl-chips"></div>
+        </div>
+      </section>
+
+      <!-- SQL Editor Card -->
       <section class="editor-card">
         <div class="samples-bar">
-          <span class="samples-label">Quick Queries:</span>
+          <span class="samples-label">SQL Presets:</span>
           <div id="sampleButtons" class="sample-buttons"></div>
         </div>
 
@@ -66,6 +104,7 @@
           </div>
 
           <div class="toolbar-right">
+            <span id="attemptBadge" class="metric-badge badge-ai hidden">Attempt 1</span>
             <span id="execTimeBadge" class="metric-badge hidden">0.00 ms</span>
             <span id="rowCountBadge" class="metric-badge hidden">0 rows</span>
           </div>
@@ -74,6 +113,7 @@
         <div id="alertBanner" class="alert-banner hidden" role="alert"></div>
       </section>
 
+      <!-- Output Card: Results / Chart / Query Plan & Advisor -->
       <section class="output-card">
         <div class="tabs-bar">
           <div class="tabs">
@@ -81,9 +121,14 @@
               Results
               <span id="resultsTabCount" class="tab-count hidden">0</span>
             </button>
+            <button class="tab-btn" data-tab="chartTab">
+              Chart
+              <span id="chartTabHint" class="tab-count tab-count-accent hidden">auto</span>
+            </button>
             <button class="tab-btn" data-tab="planTab">
-              Query Plan
+              Query Plan &amp; Advisor
               <span id="planTabCount" class="tab-count hidden">0</span>
+              <span id="advisorWarnCount" class="tab-count tab-count-warn hidden">0</span>
             </button>
           </div>
 
@@ -96,7 +141,7 @@
         <!-- Results Tab -->
         <div id="resultsTab" class="tab-panel active">
           <div id="resultsEmpty" class="panel-empty">
-            <p>Run a query above or click any table in the Schema Explorer to inspect data.</p>
+            <p>Ask a question above, run a SQL query, or click any table in the Schema Explorer.</p>
           </div>
           <div id="resultsTableWrap" class="table-wrap hidden">
             <table id="resultsTable">
@@ -106,13 +151,60 @@
           </div>
         </div>
 
-        <!-- Query Plan Tab -->
+        <!-- Chart Tab -->
+        <div id="chartTab" class="tab-panel">
+          <div id="chartEmpty" class="panel-empty">
+            <p>Run a query with at least one label column and one numeric column to visualize it here.</p>
+          </div>
+          <div id="chartContent" class="chart-content hidden">
+            <div class="chart-toolbar">
+              <div class="chart-type-toggle" role="group" aria-label="Chart type">
+                <button type="button" class="chart-type-btn active" data-chart-type="bar">Bar</button>
+                <button type="button" class="chart-type-btn" data-chart-type="line">Line</button>
+                <button type="button" class="chart-type-btn" data-chart-type="doughnut">Doughnut</button>
+              </div>
+
+              <div class="chart-selectors">
+                <label>
+                  <span>Label</span>
+                  <select id="chartLabelSelect"></select>
+                </label>
+                <label>
+                  <span>Value</span>
+                  <select id="chartValueSelect"></select>
+                </label>
+              </div>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="resultsChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Query Plan & Performance Advisor Tab -->
         <div id="planTab" class="tab-panel">
           <div id="planEmpty" class="panel-empty">
-            <p>Execute a query to inspect its SQLite <code>EXPLAIN QUERY PLAN</code> output.</p>
+            <p>Execute a query to inspect its SQLite <code>EXPLAIN QUERY PLAN</code> and Performance Advisor insights.</p>
           </div>
           <div id="planContent" class="plan-content hidden">
-            <div id="planSteps" class="plan-steps"></div>
+            <!-- Performance Advisor Panel -->
+            <div class="advisor-panel">
+              <div class="section-subhead">
+                <h3>Performance Advisor</h3>
+                <span id="advisorSummaryBadge" class="metric-badge hidden">0 insights</span>
+              </div>
+              <div id="advisorList" class="advisor-list"></div>
+            </div>
+
+            <!-- Plan Steps -->
+            <div class="plan-section">
+              <div class="section-subhead">
+                <h3>Execution Steps</h3>
+              </div>
+              <div id="planSteps" class="plan-steps"></div>
+            </div>
+
+            <!-- Raw EXPLAIN Output -->
             <div class="raw-plan-block">
               <div class="raw-plan-label">Raw EXPLAIN Output</div>
               <pre id="rawPlanPre"></pre>
