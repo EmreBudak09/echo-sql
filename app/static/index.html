@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EchoSQL — Database Detective</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark" aria-hidden="true">E</div>
+      <div>
+        <h1>EchoSQL</h1>
+        <p class="subtitle">Database Detective &middot; Read-Only SQL Console</p>
+      </div>
+    </div>
+
+    <div class="topbar-meta">
+      <span id="dbStatusBadge" class="status-pill status-loading">Connecting...</span>
+      <span class="meta-pill" title="Phase 2 NL-to-SQL locale readiness">EN / TR Ready</span>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left Sidebar: Interactive Schema Explorer -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-title-row">
+          <h2>Schema Explorer</h2>
+          <button id="refreshSchemaBtn" class="icon-btn" title="Refresh schema" aria-label="Refresh schema">&#8635;</button>
+        </div>
+        <div id="schemaSummary" class="schema-summary">Loading tables...</div>
+      </div>
+
+      <div id="schemaList" class="schema-list">
+        <div class="empty-muted">Inspecting database...</div>
+      </div>
+    </aside>
+
+    <!-- Main Panel: Editor + Results & Query Plan -->
+    <main class="main-panel">
+      <section class="editor-card">
+        <div class="samples-bar">
+          <span class="samples-label">Quick Queries:</span>
+          <div id="sampleButtons" class="sample-buttons"></div>
+        </div>
+
+        <div class="editor-wrapper">
+          <textarea
+            id="sqlEditor"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            placeholder="Write a read-only SELECT or WITH query... (Press Ctrl+Enter to run)"
+          ></textarea>
+        </div>
+
+        <div class="editor-toolbar">
+          <div class="toolbar-left">
+            <button id="runQueryBtn" class="btn-primary">
+              <span>&#9654; Run Query</span>
+              <kbd>Ctrl+Enter</kbd>
+            </button>
+            <button id="clearBtn" class="btn-secondary">Clear</button>
+          </div>
+
+          <div class="toolbar-right">
+            <span id="execTimeBadge" class="metric-badge hidden">0.00 ms</span>
+            <span id="rowCountBadge" class="metric-badge hidden">0 rows</span>
+          </div>
+        </div>
+
+        <div id="alertBanner" class="alert-banner hidden" role="alert"></div>
+      </section>
+
+      <section class="output-card">
+        <div class="tabs-bar">
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="resultsTab">
+              Results
+              <span id="resultsTabCount" class="tab-count hidden">0</span>
+            </button>
+            <button class="tab-btn" data-tab="planTab">
+              Query Plan
+              <span id="planTabCount" class="tab-count hidden">0</span>
+            </button>
+          </div>
+
+          <div class="tabs-actions">
+            <span id="truncatedNote" class="truncated-note hidden"></span>
+            <button id="exportCsvBtn" class="btn-ghost hidden" title="Download results as CSV">Export CSV</button>
+          </div>
+        </div>
+
+        <!-- Results Tab -->
+        <div id="resultsTab" class="tab-panel active">
+          <div id="resultsEmpty" class="panel-empty">
+            <p>Run a query above or click any table in the Schema Explorer to inspect data.</p>
+          </div>
+          <div id="resultsTableWrap" class="table-wrap hidden">
+            <table id="resultsTable">
+              <thead id="resultsThead"></thead>
+              <tbody id="resultsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Query Plan Tab -->
+        <div id="planTab" class="tab-panel">
+          <div id="planEmpty" class="panel-empty">
+            <p>Execute a query to inspect its SQLite <code>EXPLAIN QUERY PLAN</code> output.</p>
+          </div>
+          <div id="planContent" class="plan-content hidden">
+            <div id="planSteps" class="plan-steps"></div>
+            <div class="raw-plan-block">
+              <div class="raw-plan-label">Raw EXPLAIN Output</div>
+              <pre id="rawPlanPre"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
