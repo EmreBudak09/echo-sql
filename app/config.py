@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
+DATABASES_DIR = DATA_DIR / "databases"
 DEFAULT_DB_PATH = DATA_DIR / "echosql_sample.db"
 
 load_dotenv(BASE_DIR / ".env")

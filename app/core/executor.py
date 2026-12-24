@@ -12,7 +12,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.core.validator import validate_sql
-from app.db.connector import DatabaseConnector, db
+from app.db.connector import DatabaseConnector
+from app.db.manager import db_manager
 
 
 class QueryExecutionError(RuntimeError):
@@ -48,16 +49,17 @@ def _format_plan_text(plan_rows: list[dict[str, Any]], dialect: str) -> str:
 
 def execute_read_only_query(
     raw_sql: str,
-    connector: DatabaseConnector = db,
+    connector: DatabaseConnector | None = None,
     max_rows: int | None = None,
 ) -> dict[str, Any]:
     """Validate, execute, time, and explain a read-only SQL query."""
+    active_conn = connector or db_manager.get_active_connector()
     validated = validate_sql(raw_sql)
     limit = max_rows if max_rows is not None else settings.query_max_rows
-    dialect = connector.dialect_name
+    dialect = active_conn.dialect_name
 
     try:
-        with connector.connect() as conn:
+        with active_conn.connect() as conn:
             start = time.perf_counter()
             result = conn.execute(text(validated.sql))
             columns = list(result.keys())

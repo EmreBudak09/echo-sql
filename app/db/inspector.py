@@ -9,7 +9,8 @@ from typing import Any
 from sqlalchemy import inspect, text
 
 from app.config import settings
-from app.db.connector import DatabaseConnector, db
+from app.db.connector import DatabaseConnector
+from app.db.manager import db_manager
 
 
 def _serialize_value(value: Any) -> Any:
@@ -41,15 +42,16 @@ def _sample_query(quoted_table: str, limit: int, dialect_name: str) -> str:
 
 
 def inspect_database(
-    connector: DatabaseConnector = db,
+    connector: DatabaseConnector | None = None,
     include_sample_rows: bool = True,
     sample_limit: int | None = None,
 ) -> dict[str, Any]:
     """Extract tables, columns, types, PK/FK constraints, row counts, and sample rows."""
+    active_conn = connector or db_manager.get_active_connector()
     limit = sample_limit if sample_limit is not None else settings.sample_rows_per_table
-    dialect = connector.dialect_name
+    dialect = active_conn.dialect_name
 
-    with connector.connect() as conn:
+    with active_conn.connect() as conn:
         inspector = inspect(conn)
         table_names = sorted(inspector.get_table_names())
         tables_payload: list[dict[str, Any]] = []
@@ -132,7 +134,7 @@ def inspect_database(
             )
 
     return {
-        "database": connector.database_label,
+        "database": active_conn.database_label,
         "dialect": dialect,
         "table_count": len(tables_payload),
         "total_rows": total_rows,

@@ -6,6 +6,24 @@
     { label: "🇬🇧 Monthly revenue trend", question: "Show total monthly revenue by order month excluding cancelled orders." },
   ];
 
+  const DB_GEN_TEMPLATES = [
+    {
+      label: "🇹🇷 Spor Salonu",
+      name: "gym_tracker",
+      prompt: "Spor salonu üyelik, antrenör, ders programı ve aylık ödeme takip veritabanı oluştur.",
+    },
+    {
+      label: "🇬🇧 Library System",
+      name: "library_db",
+      prompt: "Create a library database tracking books, authors, members, and book loans with due dates and return statuses.",
+    },
+    {
+      label: "🇹🇷 Veteriner Kliniği",
+      name: "vet_clinic",
+      prompt: "Veteriner kliniği için evcil hayvan sahipleri, hayvanlar, veterinerler, randevular ve aşı kayıtlarını tutan bir veritabanı oluştur.",
+    },
+  ];
+
   const SAMPLE_QUERIES = [
     {
       label: "Delayed Shipments",
@@ -84,11 +102,16 @@ LIMIT 20;`,
     chartType: "bar",
     chartLabelIdx: 0,
     chartValueIdx: 1,
-    ollamaOnline: false,
+    databases: [],
+    activeDb: null,
+    selectedUploadFile: null,
   };
 
   // DOM refs
   const dbStatusBadge = document.getElementById("dbStatusBadge");
+  const dbSelect = document.getElementById("dbSelect");
+  const deleteDbBtn = document.getElementById("deleteDbBtn");
+  const openDbManagerBtn = document.getElementById("openDbManagerBtn");
   const schemaSummary = document.getElementById("schemaSummary");
   const schemaList = document.getElementById("schemaList");
   const refreshSchemaBtn = document.getElementById("refreshSchemaBtn");
@@ -113,7 +136,7 @@ LIMIT 20;`,
   const rowCountBadge = document.getElementById("rowCountBadge");
   const alertBanner = document.getElementById("alertBanner");
 
-  // Tabs & output refs
+  // Output refs
   const resultsTabCount = document.getElementById("resultsTabCount");
   const chartTabHint = document.getElementById("chartTabHint");
   const planTabCount = document.getElementById("planTabCount");
@@ -139,18 +162,75 @@ LIMIT 20;`,
   const planSteps = document.getElementById("planSteps");
   const rawPlanPre = document.getElementById("rawPlanPre");
 
-  function showAlert(message) {
+  // Modal refs
+  const dbModalBackdrop = document.getElementById("dbModalBackdrop");
+  const closeDbModalBtn = document.getElementById("closeDbModalBtn");
+  const modalAlert = document.getElementById("modalAlert");
+  const aiDbForm = document.getElementById("aiDbForm");
+  const aiDbName = document.getElementById("aiDbName");
+  const aiDbPrompt = document.getElementById("aiDbPrompt");
+  const dbGenChips = document.getElementById("dbGenChips");
+  const generateDbBtn = document.getElementById("generateDbBtn");
+  const dropZone = document.getElementById("dropZone");
+  const sqliteFileInput = document.getElementById("sqliteFileInput");
+  const browseFileBtn = document.getElementById("browseFileBtn");
+  const selectedFileLabel = document.getElementById("selectedFileLabel");
+  const uploadDbBtn = document.getElementById("uploadDbBtn");
+  const mssqlForm = document.getElementById("mssqlForm");
+  const connectMssqlBtn = document.getElementById("connectMssqlBtn");
+
+  function showAlert(message, isSuccess = false) {
     alertBanner.textContent = message;
+    alertBanner.classList.toggle("alert-success", isSuccess);
     alertBanner.classList.remove("hidden");
   }
 
   function clearAlert() {
     alertBanner.textContent = "";
+    alertBanner.classList.remove("alert-success");
     alertBanner.classList.add("hidden");
+  }
+
+  function showModalAlert(message) {
+    modalAlert.textContent = message;
+    modalAlert.classList.remove("hidden");
+  }
+
+  function clearModalAlert() {
+    modalAlert.textContent = "";
+    modalAlert.classList.add("hidden");
   }
 
   function formatNumber(val) {
     return Number(val).toLocaleString("en-US");
+  }
+
+  function clearOutputs() {
+    state.columns = [];
+    state.rows = [];
+    state.sortCol = null;
+    resultsThead.innerHTML = "";
+    resultsTbody.innerHTML = "";
+    resultsEmpty.classList.remove("hidden");
+    resultsTableWrap.classList.add("hidden");
+    exportCsvBtn.classList.add("hidden");
+    resultsTabCount.classList.add("hidden");
+    execTimeBadge.classList.add("hidden");
+    rowCountBadge.classList.add("hidden");
+    attemptBadge.classList.add("hidden");
+    truncatedNote.classList.add("hidden");
+    chartTabHint.classList.add("hidden");
+    planTabCount.classList.add("hidden");
+    advisorWarnCount.classList.add("hidden");
+    chartEmpty.classList.remove("hidden");
+    chartContent.classList.add("hidden");
+    planEmpty.classList.remove("hidden");
+    planContent.classList.add("hidden");
+    if (state.chartInstance) {
+      state.chartInstance.destroy();
+      state.chartInstance = null;
+    }
+    clearAlert();
   }
 
   function switchTab(targetId) {
@@ -169,6 +249,26 @@ LIMIT 20;`,
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
+    document.querySelectorAll(".modal-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        clearModalAlert();
+        const target = btn.dataset.modalTab;
+        document.querySelectorAll(".modal-tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".modal-tab-panel").forEach((p) => p.classList.toggle("active", p.id === target));
+      });
+    });
+  }
+
+  function openDbModal(tabId = "modalTabAi") {
+    clearModalAlert();
+    dbModalBackdrop.classList.remove("hidden");
+    document.querySelectorAll(".modal-tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.modalTab === tabId));
+    document.querySelectorAll(".modal-tab-panel").forEach((p) => p.classList.toggle("active", p.id === tabId));
+  }
+
+  function closeDbModal() {
+    dbModalBackdrop.classList.add("hidden");
+    clearModalAlert();
   }
 
   function renderNlChips() {
@@ -184,6 +284,21 @@ LIMIT 20;`,
         nlInput.focus();
       });
       nlChips.appendChild(btn);
+    });
+  }
+
+  function renderDbGenChips() {
+    dbGenChips.innerHTML = "";
+    DB_GEN_TEMPLATES.forEach((tpl) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "nl-chip";
+      btn.textContent = tpl.label;
+      btn.addEventListener("click", () => {
+        aiDbName.value = tpl.name;
+        aiDbPrompt.value = tpl.prompt;
+      });
+      dbGenChips.appendChild(btn);
     });
   }
 
@@ -221,6 +336,85 @@ LIMIT 20;`,
     }
   }
 
+  async function loadDatabases() {
+    try {
+      const res = await fetch("/api/databases");
+      if (!res.ok) return;
+      const data = await res.json();
+      state.databases = data.databases || [];
+      state.activeDb = data.active;
+
+      dbSelect.innerHTML = "";
+      let activeEntry = null;
+      state.databases.forEach((dbItem) => {
+        const opt = document.createElement("option");
+        opt.value = dbItem.name;
+        const badge = dbItem.source === "generated" ? "AI" : dbItem.source === "mssql" ? "MSSQL" : dbItem.source === "uploaded" ? "UP" : "SAMPLE";
+        const tblInfo = dbItem.table_count !== null && dbItem.table_count !== undefined ? ` (${dbItem.table_count}t)` : "";
+        opt.textContent = `[${badge}] ${dbItem.name}${tblInfo}`;
+        if (dbItem.is_active) {
+          opt.selected = true;
+          activeEntry = dbItem;
+        }
+        dbSelect.appendChild(opt);
+      });
+
+      deleteDbBtn.classList.toggle("hidden", !(activeEntry && activeEntry.deletable));
+    } catch (_err) {
+      // Ignore transient errors
+    }
+  }
+
+  async function switchActiveDatabase(name) {
+    clearAlert();
+    try {
+      const res = await fetch("/api/databases/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showAlert(data.detail || `Failed to switch database.`);
+        await loadDatabases();
+        return;
+      }
+      clearOutputs();
+      await loadHealth();
+      await loadDatabases();
+      renderSchemaObject(data.schema);
+      const firstTable = data.schema.tables && data.schema.tables[0];
+      sqlEditor.value = firstTable
+        ? `SELECT * FROM "${firstTable.name.replace(/"/g, '""')}" LIMIT 25;`
+        : "SELECT 1;";
+      showAlert(`Switched active database to '${data.active}'.`, true);
+    } catch (err) {
+      showAlert(`Network error switching database: ${err.message}`);
+    }
+  }
+
+  async function deleteActiveDatabase() {
+    if (!state.activeDb) return;
+    const confirmed = window.confirm(`Delete database '${state.activeDb}' permanently?`);
+    if (!confirmed) return;
+
+    try {
+      const res = await fetch(`/api/databases/${encodeURIComponent(state.activeDb)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        showAlert(data.detail || "Failed to delete database.");
+        return;
+      }
+      clearOutputs();
+      await loadHealth();
+      await loadDatabases();
+      await loadSchema();
+      showAlert(`Deleted '${data.deleted}'. Active database is now '${data.switched_to}'.`, true);
+    } catch (err) {
+      showAlert(`Network error deleting database: ${err.message}`);
+    }
+  }
+
   async function loadLlmStatus() {
     ollamaStatusDot.className = "status-dot dot-loading";
     ollamaStatusLabel.textContent = "Checking Ollama...";
@@ -230,7 +424,6 @@ LIMIT 20;`,
       const previous = modelSelect.value;
 
       if (data.reachable) {
-        state.ollamaOnline = true;
         ollamaStatusDot.className = "status-dot dot-online";
         const count = (data.models || []).length;
         ollamaStatusLabel.textContent = count > 0 ? `Ollama online (${count})` : "Ollama online (no models)";
@@ -256,16 +449,104 @@ LIMIT 20;`,
           modelSelect.appendChild(opt);
         }
       } else {
-        state.ollamaOnline = false;
         ollamaStatusDot.className = "status-dot dot-offline";
         ollamaStatusDot.title = data.error || "Ollama unreachable";
         ollamaStatusLabel.textContent = "Ollama offline";
       }
     } catch (_err) {
-      state.ollamaOnline = false;
       ollamaStatusDot.className = "status-dot dot-offline";
       ollamaStatusLabel.textContent = "Ollama offline";
     }
+  }
+
+  function renderSchemaObject(schema) {
+    schemaSummary.textContent = `${schema.table_count} tables • ${formatNumber(schema.total_rows)} total rows`;
+    schemaList.innerHTML = "";
+
+    if (!schema.tables || schema.tables.length === 0) {
+      schemaList.innerHTML = `<div class="empty-muted">No tables found.</div>`;
+      return;
+    }
+
+    schema.tables.forEach((table, idx) => {
+      const card = document.createElement("div");
+      card.className = idx === 0 ? "table-card open" : "table-card";
+
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "table-toggle";
+      toggle.innerHTML = `
+        <span class="table-name-wrap">
+          <span class="chevron">&#9654;</span>
+          <span class="table-name"></span>
+        </span>
+        <span class="row-count-pill">${formatNumber(table.row_count)}</span>
+      `;
+      toggle.querySelector(".table-name").textContent = table.name;
+      toggle.addEventListener("click", () => card.classList.toggle("open"));
+
+      const colsWrap = document.createElement("div");
+      colsWrap.className = "table-columns";
+
+      const previewBtn = document.createElement("button");
+      previewBtn.type = "button";
+      previewBtn.className = "quick-preview-btn";
+      previewBtn.textContent = schema.dialect === "mssql" ? "SELECT TOP 25 *" : "SELECT * LIMIT 25";
+      previewBtn.addEventListener("click", () => {
+        if (schema.dialect === "mssql") {
+          const quoted = `[${table.name.replace(/]/g, "]]")}]`;
+          sqlEditor.value = `SELECT TOP (25) * FROM ${quoted};`;
+        } else {
+          const quoted = `"${table.name.replace(/"/g, '""')}"`;
+          sqlEditor.value = `SELECT * FROM ${quoted} LIMIT 25;`;
+        }
+        attemptBadge.classList.add("hidden");
+        runQuery();
+      });
+      colsWrap.appendChild(previewBtn);
+
+      table.columns.forEach((col) => {
+        const row = document.createElement("div");
+        row.className = "col-row";
+
+        const left = document.createElement("div");
+        left.className = "col-left";
+
+        const colName = document.createElement("span");
+        colName.className = "col-name";
+        colName.textContent = col.name;
+        left.appendChild(colName);
+
+        if (col.is_pk) {
+          const pk = document.createElement("span");
+          pk.className = "badge-pk";
+          pk.textContent = "PK";
+          pk.title = "Primary Key";
+          left.appendChild(pk);
+        }
+        if (col.is_fk) {
+          const fk = document.createElement("span");
+          fk.className = "badge-fk";
+          fk.textContent = "FK";
+          if (col.references) {
+            fk.title = `References ${col.references.table}.${col.references.column}`;
+          }
+          left.appendChild(fk);
+        }
+
+        const typeEl = document.createElement("span");
+        typeEl.className = "col-type";
+        typeEl.textContent = col.type;
+
+        row.appendChild(left);
+        row.appendChild(typeEl);
+        colsWrap.appendChild(row);
+      });
+
+      card.appendChild(toggle);
+      card.appendChild(colsWrap);
+      schemaList.appendChild(card);
+    });
   }
 
   async function loadSchema() {
@@ -274,89 +555,7 @@ LIMIT 20;`,
       const res = await fetch("/api/schema?include_samples=false");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const schema = await res.json();
-
-      schemaSummary.textContent = `${schema.table_count} tables • ${formatNumber(schema.total_rows)} total rows`;
-      schemaList.innerHTML = "";
-
-      if (!schema.tables || schema.tables.length === 0) {
-        schemaList.innerHTML = `<div class="empty-muted">No tables found.</div>`;
-        return;
-      }
-
-      schema.tables.forEach((table, idx) => {
-        const card = document.createElement("div");
-        card.className = idx === 0 ? "table-card open" : "table-card";
-
-        const toggle = document.createElement("button");
-        toggle.type = "button";
-        toggle.className = "table-toggle";
-        toggle.innerHTML = `
-          <span class="table-name-wrap">
-            <span class="chevron">&#9654;</span>
-            <span class="table-name"></span>
-          </span>
-          <span class="row-count-pill">${formatNumber(table.row_count)}</span>
-        `;
-        toggle.querySelector(".table-name").textContent = table.name;
-        toggle.addEventListener("click", () => card.classList.toggle("open"));
-
-        const colsWrap = document.createElement("div");
-        colsWrap.className = "table-columns";
-
-        const previewBtn = document.createElement("button");
-        previewBtn.type = "button";
-        previewBtn.className = "quick-preview-btn";
-        previewBtn.textContent = "SELECT * LIMIT 25";
-        previewBtn.addEventListener("click", () => {
-          const quoted = `"${table.name.replace(/"/g, '""')}"`;
-          sqlEditor.value = `SELECT * FROM ${quoted} LIMIT 25;`;
-          attemptBadge.classList.add("hidden");
-          runQuery();
-        });
-        colsWrap.appendChild(previewBtn);
-
-        table.columns.forEach((col) => {
-          const row = document.createElement("div");
-          row.className = "col-row";
-
-          const left = document.createElement("div");
-          left.className = "col-left";
-
-          const colName = document.createElement("span");
-          colName.className = "col-name";
-          colName.textContent = col.name;
-          left.appendChild(colName);
-
-          if (col.is_pk) {
-            const pk = document.createElement("span");
-            pk.className = "badge-pk";
-            pk.textContent = "PK";
-            pk.title = "Primary Key";
-            left.appendChild(pk);
-          }
-          if (col.is_fk) {
-            const fk = document.createElement("span");
-            fk.className = "badge-fk";
-            fk.textContent = "FK";
-            if (col.references) {
-              fk.title = `References ${col.references.table}.${col.references.column}`;
-            }
-            left.appendChild(fk);
-          }
-
-          const typeEl = document.createElement("span");
-          typeEl.className = "col-type";
-          typeEl.textContent = col.type;
-
-          row.appendChild(left);
-          row.appendChild(typeEl);
-          colsWrap.appendChild(row);
-        });
-
-        card.appendChild(toggle);
-        card.appendChild(colsWrap);
-        schemaList.appendChild(card);
-      });
+      renderSchemaObject(schema);
     } catch (err) {
       schemaSummary.textContent = "Failed to load schema";
       schemaList.innerHTML = `<div class="empty-muted">Error: ${err.message}</div>`;
@@ -467,7 +666,6 @@ LIMIT 20;`,
       return;
     }
 
-    // Populate column dropdowns
     chartLabelSelect.innerHTML = "";
     chartValueSelect.innerHTML = "";
     state.columns.forEach((col, i) => {
@@ -513,22 +711,11 @@ LIMIT 20;`,
       state.chartInstance = null;
     }
 
-    const maxPoints = 30;
-    const slice = state.rows.slice(0, maxPoints);
+    const slice = state.rows.slice(0, 30);
     const labels = slice.map((r) => (r[state.chartLabelIdx] === null ? "NULL" : String(r[state.chartLabelIdx])));
     const values = slice.map((r) => Number(r[state.chartValueIdx] ?? 0));
     const valueLabel = state.columns[state.chartValueIdx];
     const isDoughnut = state.chartType === "doughnut";
-
-    const bgColors = isDoughnut
-      ? labels.map((_, i) => CHART_COLORS[i % CHART_COLORS.length])
-      : state.chartType === "line"
-        ? "rgba(56, 189, 248, 0.2)"
-        : "rgba(56, 189, 248, 0.72)";
-
-    const borderColors = isDoughnut
-      ? "#0b0f17"
-      : "#38bdf8";
 
     state.chartInstance = new Chart(resultsChartCanvas.getContext("2d"), {
       type: state.chartType,
@@ -538,9 +725,13 @@ LIMIT 20;`,
           {
             label: valueLabel,
             data: values,
-            backgroundColor: bgColors,
-            borderColor: borderColors,
-            borderWidth: isDoughnut ? 2 : 2,
+            backgroundColor: isDoughnut
+              ? labels.map((_, i) => CHART_COLORS[i % CHART_COLORS.length])
+              : state.chartType === "line"
+                ? "rgba(56, 189, 248, 0.2)"
+                : "rgba(56, 189, 248, 0.72)",
+            borderColor: isDoughnut ? "#0b0f17" : "#38bdf8",
+            borderWidth: 2,
             tension: 0.3,
             fill: state.chartType === "line",
             borderRadius: state.chartType === "bar" ? 5 : 0,
@@ -567,14 +758,8 @@ LIMIT 20;`,
         scales: isDoughnut
           ? {}
           : {
-              x: {
-                ticks: { color: "#94a3b8", maxRotation: 40, autoSkip: true },
-                grid: { color: "rgba(36, 48, 68, 0.45)" },
-              },
-              y: {
-                ticks: { color: "#94a3b8" },
-                grid: { color: "rgba(36, 48, 68, 0.45)" },
-              },
+              x: { ticks: { color: "#94a3b8", maxRotation: 40, autoSkip: true }, grid: { color: "rgba(36, 48, 68, 0.45)" } },
+              y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(36, 48, 68, 0.45)" } },
             },
       },
     });
@@ -658,7 +843,6 @@ LIMIT 20;`,
   function renderQueryPlan(planRows, rawPlan, advisorInsights) {
     planEmpty.classList.add("hidden");
     planContent.classList.remove("hidden");
-
     renderAdvisor(advisorInsights);
 
     planSteps.innerHTML = "";
@@ -806,7 +990,7 @@ LIMIT 20;`,
       }
 
       attemptBadge.textContent =
-        data.attempts > 1 ? `Self-healed (${data.attempts} attempts)` : `AI • Attempt 1`;
+        data.attempts > 1 ? `Self-healed (${data.attempts} attempts)` : "AI • Attempt 1";
       attemptBadge.classList.remove("hidden");
 
       applyQueryPayload(data);
@@ -815,6 +999,151 @@ LIMIT 20;`,
     } finally {
       askRunBtn.disabled = false;
       span.textContent = origText;
+    }
+  }
+
+  async function handleGenerateDb(event) {
+    event.preventDefault();
+    clearModalAlert();
+    const name = aiDbName.value.trim();
+    const prompt = aiDbPrompt.value.trim();
+    if (!name || !prompt) {
+      showModalAlert("Please provide both a database name and a description.");
+      return;
+    }
+
+    generateDbBtn.disabled = true;
+    const span = generateDbBtn.querySelector("span");
+    const orig = span.textContent;
+    span.textContent = "Generating DB via Ollama...";
+
+    try {
+      const res = await fetch("/api/databases/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          prompt,
+          model: modelSelect.value || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showModalAlert(data.detail || `Generation failed (HTTP ${res.status}).`);
+        return;
+      }
+      closeDbModal();
+      clearOutputs();
+      await loadHealth();
+      await loadDatabases();
+      renderSchemaObject(data.schema);
+      const firstTable = data.schema.tables && data.schema.tables[0];
+      if (firstTable) {
+        sqlEditor.value = `SELECT * FROM "${firstTable.name.replace(/"/g, '""')}" LIMIT 25;`;
+      }
+      showAlert(
+        `AI created '${data.name}' (${data.table_count} tables, ${formatNumber(data.total_rows)} rows, attempt ${data.attempts}).`,
+        true
+      );
+      aiDbName.value = "";
+      aiDbPrompt.value = "";
+    } catch (err) {
+      showModalAlert(`Network error: ${err.message}`);
+    } finally {
+      generateDbBtn.disabled = false;
+      span.textContent = orig;
+    }
+  }
+
+  function setSelectedUploadFile(file) {
+    state.selectedUploadFile = file || null;
+    if (file) {
+      selectedFileLabel.textContent = `${file.name} (${Math.round(file.size / 1024)} KB)`;
+      selectedFileLabel.classList.remove("hidden");
+      uploadDbBtn.disabled = false;
+    } else {
+      selectedFileLabel.classList.add("hidden");
+      uploadDbBtn.disabled = true;
+    }
+  }
+
+  async function handleUploadDb() {
+    if (!state.selectedUploadFile) return;
+    clearModalAlert();
+    uploadDbBtn.disabled = true;
+    uploadDbBtn.textContent = "Uploading...";
+
+    const formData = new FormData();
+    formData.append("file", state.selectedUploadFile);
+
+    try {
+      const res = await fetch("/api/databases/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showModalAlert(data.detail || `Upload failed (HTTP ${res.status}).`);
+        return;
+      }
+      closeDbModal();
+      clearOutputs();
+      await loadHealth();
+      await loadDatabases();
+      renderSchemaObject(data.schema);
+      const firstTable = data.schema.tables && data.schema.tables[0];
+      if (firstTable) {
+        sqlEditor.value = `SELECT * FROM "${firstTable.name.replace(/"/g, '""')}" LIMIT 25;`;
+      }
+      showAlert(`Uploaded and activated '${data.active}'.`, true);
+      setSelectedUploadFile(null);
+      sqliteFileInput.value = "";
+    } catch (err) {
+      showModalAlert(`Network error: ${err.message}`);
+    } finally {
+      uploadDbBtn.textContent = "Upload & Activate";
+      uploadDbBtn.disabled = !state.selectedUploadFile;
+    }
+  }
+
+  async function handleConnectMssql(event) {
+    event.preventDefault();
+    clearModalAlert();
+    connectMssqlBtn.disabled = true;
+    connectMssqlBtn.textContent = "Connecting...";
+
+    const payload = {
+      server: document.getElementById("mssqlServer").value.trim() || null,
+      port: document.getElementById("mssqlPort").value ? Number(document.getElementById("mssqlPort").value) : null,
+      database: document.getElementById("mssqlDatabase").value.trim() || null,
+      driver: document.getElementById("mssqlDriver").value.trim() || null,
+      username: document.getElementById("mssqlUser").value.trim() || null,
+      password: document.getElementById("mssqlPassword").value || null,
+      connection_string: document.getElementById("mssqlConnStr").value.trim() || null,
+    };
+
+    try {
+      const res = await fetch("/api/databases/connect-mssql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showModalAlert(data.detail || `Connection failed (HTTP ${res.status}).`);
+        return;
+      }
+      closeDbModal();
+      clearOutputs();
+      await loadHealth();
+      await loadDatabases();
+      renderSchemaObject(data.schema);
+      showAlert(`Connected to MSSQL database '${data.active}'.`, true);
+    } catch (err) {
+      showModalAlert(`Network error: ${err.message}`);
+    } finally {
+      connectMssqlBtn.disabled = false;
+      connectMssqlBtn.textContent = "Test & Connect";
     }
   }
 
@@ -841,6 +1170,33 @@ LIMIT 20;`,
   }
 
   // Event listeners
+  dbSelect.addEventListener("change", () => switchActiveDatabase(dbSelect.value));
+  deleteDbBtn.addEventListener("click", deleteActiveDatabase);
+  openDbManagerBtn.addEventListener("click", () => openDbModal("modalTabAi"));
+  closeDbModalBtn.addEventListener("click", closeDbModal);
+  dbModalBackdrop.addEventListener("click", (e) => {
+    if (e.target === dbModalBackdrop) closeDbModal();
+  });
+
+  aiDbForm.addEventListener("submit", handleGenerateDb);
+  browseFileBtn.addEventListener("click", () => sqliteFileInput.click());
+  sqliteFileInput.addEventListener("change", () => setSelectedUploadFile(sqliteFileInput.files[0]));
+  uploadDbBtn.addEventListener("click", handleUploadDb);
+  mssqlForm.addEventListener("submit", handleConnectMssql);
+
+  dropZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropZone.classList.add("dragover");
+  });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+  dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      setSelectedUploadFile(e.dataTransfer.files[0]);
+    }
+  });
+
   nlForm.addEventListener("submit", runNlQuery);
   refreshLlmBtn.addEventListener("click", loadLlmStatus);
   runQueryBtn.addEventListener("click", () => {
@@ -886,9 +1242,11 @@ LIMIT 20;`,
   // Boot
   initTabs();
   renderNlChips();
+  renderDbGenChips();
   renderSampleButtons();
   sqlEditor.value = SAMPLE_QUERIES[0].sql;
   loadHealth();
+  loadDatabases();
   loadLlmStatus();
   loadSchema();
 })();

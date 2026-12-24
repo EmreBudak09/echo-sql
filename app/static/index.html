@@ -13,7 +13,7 @@
       <div class="logo-mark" aria-hidden="true">E</div>
       <div>
         <h1>EchoSQL</h1>
-        <p class="subtitle">Database Detective &middot; NL2SQL &amp; Read-Only Console</p>
+        <p class="subtitle">Database Detective &middot; Multi-DB, NL2SQL &amp; Read-Only Console</p>
       </div>
     </div>
 
@@ -24,8 +24,19 @@
   </header>
 
   <div class="workspace">
-    <!-- Left Sidebar: Interactive Schema Explorer -->
+    <!-- Left Sidebar: Database Switcher + Interactive Schema Explorer -->
     <aside class="sidebar">
+      <div class="db-switcher-box">
+        <div class="db-switcher-label-row">
+          <span class="sidebar-label">Active Database</span>
+          <button id="deleteDbBtn" class="icon-btn danger-hover hidden" title="Delete active custom database" aria-label="Delete database">&#128465;</button>
+        </div>
+        <select id="dbSelect" class="db-select" aria-label="Switch active database"></select>
+        <button id="openDbManagerBtn" type="button" class="btn-manage-db">
+          <span>&#43; Manage / Create DB</span>
+        </button>
+      </div>
+
       <div class="sidebar-header">
         <div class="sidebar-title-row">
           <h2>Schema Explorer</h2>
@@ -187,7 +198,6 @@
             <p>Execute a query to inspect its SQLite <code>EXPLAIN QUERY PLAN</code> and Performance Advisor insights.</p>
           </div>
           <div id="planContent" class="plan-content hidden">
-            <!-- Performance Advisor Panel -->
             <div class="advisor-panel">
               <div class="section-subhead">
                 <h3>Performance Advisor</h3>
@@ -196,7 +206,6 @@
               <div id="advisorList" class="advisor-list"></div>
             </div>
 
-            <!-- Plan Steps -->
             <div class="plan-section">
               <div class="section-subhead">
                 <h3>Execution Steps</h3>
@@ -204,7 +213,6 @@
               <div id="planSteps" class="plan-steps"></div>
             </div>
 
-            <!-- Raw EXPLAIN Output -->
             <div class="raw-plan-block">
               <div class="raw-plan-label">Raw EXPLAIN Output</div>
               <pre id="rawPlanPre"></pre>
@@ -213,6 +221,119 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- Database Manager Modal (Phase 3) -->
+  <div id="dbModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dbModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="dbModalTitle">Database Manager</h2>
+          <p class="modal-subtitle">Generate a new SQLite DB with AI, upload an existing file, or connect MSSQL.</p>
+        </div>
+        <button id="closeDbModalBtn" type="button" class="icon-btn" aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab-btn active" data-modal-tab="modalTabAi">&#10024; Create with AI</button>
+        <button type="button" class="modal-tab-btn" data-modal-tab="modalTabUpload">&#128194; Upload SQLite</button>
+        <button type="button" class="modal-tab-btn" data-modal-tab="modalTabMssql">&#128421; Connect MSSQL</button>
+      </div>
+
+      <div id="modalAlert" class="modal-alert hidden" role="alert"></div>
+
+      <!-- Tab 1: Create with AI -->
+      <div id="modalTabAi" class="modal-tab-panel active">
+        <form id="aiDbForm" class="modal-form">
+          <div class="form-field">
+            <label for="aiDbName">Database Name</label>
+            <input id="aiDbName" type="text" placeholder="e.g., gym_tracker" required />
+          </div>
+
+          <div class="form-field">
+            <label for="aiDbPrompt">Describe your database (Turkish or English)</label>
+            <textarea
+              id="aiDbPrompt"
+              rows="4"
+              placeholder="e.g., Spor salonu üyelik, antrenör, ders programı ve aylık ödeme takip veritabanı oluştur."
+              required
+            ></textarea>
+          </div>
+
+          <div class="nl-chips-row">
+            <span class="samples-label">Templates:</span>
+            <div id="dbGenChips" class="nl-chips"></div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="submit" id="generateDbBtn" class="btn-ai">
+              <span>&#10024; Generate Database</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Tab 2: Upload SQLite -->
+      <div id="modalTabUpload" class="modal-tab-panel">
+        <div id="dropZone" class="drop-zone">
+          <p class="drop-title">Drag &amp; drop a SQLite file here</p>
+          <p class="drop-hint">Supports <code>.db</code>, <code>.sqlite</code>, <code>.sqlite3</code> (max 50 MB)</p>
+          <input id="sqliteFileInput" type="file" accept=".db,.sqlite,.sqlite3" class="hidden" />
+          <button type="button" id="browseFileBtn" class="btn-secondary">Choose File</button>
+          <div id="selectedFileLabel" class="selected-file hidden"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="uploadDbBtn" class="btn-primary" disabled>Upload &amp; Activate</button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Connect MSSQL -->
+      <div id="modalTabMssql" class="modal-tab-panel">
+        <form id="mssqlForm" class="modal-form">
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="mssqlServer">Server / Host</label>
+              <input id="mssqlServer" type="text" placeholder="localhost\SQLEXPRESS" />
+            </div>
+            <div class="form-field">
+              <label for="mssqlPort">Port (optional)</label>
+              <input id="mssqlPort" type="number" placeholder="1433" />
+            </div>
+            <div class="form-field">
+              <label for="mssqlDatabase">Database</label>
+              <input id="mssqlDatabase" type="text" placeholder="MyDatabase" />
+            </div>
+            <div class="form-field">
+              <label for="mssqlDriver">ODBC Driver</label>
+              <input id="mssqlDriver" type="text" value="ODBC Driver 17 for SQL Server" />
+            </div>
+            <div class="form-field">
+              <label for="mssqlUser">Username</label>
+              <input id="mssqlUser" type="text" placeholder="sa" />
+            </div>
+            <div class="form-field">
+              <label for="mssqlPassword">Password</label>
+              <input id="mssqlPassword" type="password" placeholder="••••••••" />
+            </div>
+          </div>
+
+          <div class="divider-label"><span>OR use full SQLAlchemy connection string</span></div>
+
+          <div class="form-field">
+            <label for="mssqlConnStr">Connection String</label>
+            <input
+              id="mssqlConnStr"
+              type="text"
+              placeholder="mssql+pyodbc://user:pass@localhost:1433/DbName?driver=ODBC+Driver+17+for+SQL+Server"
+            />
+          </div>
+
+          <div class="modal-actions">
+            <button type="submit" id="connectMssqlBtn" class="btn-primary">Test &amp; Connect</button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 
   <script src="/static/app.js"></script>

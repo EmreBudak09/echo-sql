@@ -49,9 +49,15 @@ def _build_engine(database_url: str, timeout_seconds: int) -> Engine:
 class DatabaseConnector:
     """Manages the SQLAlchemy engine, sessions, and dialect metadata."""
 
-    def __init__(self, database_url: str | None = None, timeout_seconds: int | None = None) -> None:
+    def __init__(
+        self,
+        database_url: str | None = None,
+        timeout_seconds: int | None = None,
+        label: str | None = None,
+    ) -> None:
         self.database_url = database_url or settings.database_url
         self.timeout_seconds = timeout_seconds or settings.query_timeout_seconds
+        self._label = label
         self._engine: Engine = _build_engine(self.database_url, self.timeout_seconds)
         self._session_factory = sessionmaker(
             bind=self._engine,
@@ -70,9 +76,15 @@ class DatabaseConnector:
 
     @property
     def database_label(self) -> str:
+        if self._label:
+            return self._label
         if self.dialect_name == "sqlite" and settings.sqlite_db_path:
             return settings.sqlite_db_path.name
         return self._engine.url.database or self.dialect_name
+
+    def dispose(self) -> None:
+        """Dispose pooled connections held by this engine."""
+        self._engine.dispose()
 
     @contextmanager
     def connect(self) -> Generator[Connection, None, None]:

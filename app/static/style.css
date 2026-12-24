@@ -130,12 +130,12 @@ body {
 .workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 290px minmax(0, 1fr);
+  grid-template-columns: 295px minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
 }
 
-/* Sidebar Schema Explorer */
+/* Sidebar Database Switcher & Schema Explorer */
 .sidebar {
   background: var(--bg-panel);
   border-right: 1px solid var(--border);
@@ -144,8 +144,65 @@ body {
   min-height: 0;
 }
 
+.db-switcher-box {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(23, 32, 51, 0.4);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.db-switcher-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sidebar-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.db-select {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  outline: none;
+}
+
+.db-select:focus {
+  border-color: var(--accent);
+}
+
+.btn-manage-db {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px dashed rgba(167, 139, 250, 0.5);
+  background: rgba(167, 139, 250, 0.08);
+  color: #ddd6fe;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.btn-manage-db:hover {
+  background: rgba(167, 139, 250, 0.18);
+  border-color: var(--purple);
+}
+
 .sidebar-header {
-  padding: 13px 16px 11px;
+  padding: 12px 14px 10px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -185,6 +242,12 @@ body {
   background: var(--bg-hover);
   border-color: var(--border);
   color: var(--text-primary);
+}
+
+.icon-btn.danger-hover:hover {
+  color: var(--red);
+  border-color: rgba(248, 113, 113, 0.4);
+  background: var(--red-soft);
 }
 
 .schema-list {
@@ -711,6 +774,12 @@ body {
   white-space: pre-wrap;
 }
 
+.alert-banner.alert-success {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: var(--green-soft);
+  color: #a7f3d0;
+}
+
 /* Output section */
 .output-card {
   flex: 1;
@@ -1167,6 +1236,200 @@ td.cell-num {
   line-height: 1.5;
 }
 
+/* Database Manager Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 15, 0.76);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  z-index: 100;
+  padding: 16px;
+}
+
+.modal-dialog {
+  width: min(620px, 100%);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-header h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.modal-subtitle {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.modal-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(23, 32, 51, 0.4);
+}
+
+.modal-tab-btn {
+  padding: 10px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.modal-tab-btn:hover {
+  color: var(--text-primary);
+}
+
+.modal-tab-btn.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.modal-alert {
+  margin: 12px 20px 0;
+  padding: 9px 12px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  border: 1px solid rgba(248, 113, 113, 0.42);
+  background: var(--red-soft);
+  color: #fecaca;
+}
+
+.modal-tab-panel {
+  display: none;
+  padding: 16px 20px 20px;
+}
+
+.modal-tab-panel.active {
+  display: block;
+}
+
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.form-field label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.form-field input,
+.form-field textarea {
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: var(--font-sans);
+  outline: none;
+}
+
+.form-field input:focus,
+.form-field textarea:focus {
+  border-color: var(--accent);
+}
+
+.form-field textarea {
+  resize: vertical;
+}
+
+.divider-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.divider-label::before,
+.divider-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.drop-zone {
+  border: 2px dashed var(--border-strong);
+  border-radius: 10px;
+  padding: 30px 20px;
+  text-align: center;
+  background: var(--bg-input);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transition: all 0.14s ease;
+}
+
+.drop-zone.dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drop-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.drop-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.selected-file {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--green);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .hidden {
   display: none !important;
 }
@@ -1184,6 +1447,10 @@ td.cell-num {
   .sidebar {
     border-right: none;
     border-bottom: 1px solid var(--border);
-    max-height: 280px;
+    max-height: 360px;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
   }
 }

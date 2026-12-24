@@ -20,6 +20,13 @@ data/*.db
 data/*.db-journal
 data/*.db-wal
 data/*.db-shm
+data/databases/*.db
+data/databases/*.db-journal
+data/databases/*.db-wal
+data/databases/*.db-shm
+data/databases/*.sqlite
+data/databases/*.sqlite3
+data/databases/.meta.json
 *.sqlite
 *.sqlite3
 

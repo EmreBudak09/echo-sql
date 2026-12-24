@@ -11,8 +11,9 @@ import httpx
 from app.config import settings
 from app.core.executor import QueryExecutionError, execute_read_only_query
 from app.core.validator import SQLValidationError
-from app.db.connector import DatabaseConnector, db
+from app.db.connector import DatabaseConnector
 from app.db.inspector import inspect_database
+from app.db.manager import db_manager
 
 _CODE_FENCE_RE = re.compile(r"```(?:sql|sqlite)?\s*([\s\S]*?)```", re.IGNORECASE)
 _SQL_START_RE = re.compile(r"\b(WITH|SELECT)\b[\s\S]*", re.IGNORECASE)
@@ -255,7 +256,7 @@ async def _call_ollama_chat(
 
 async def run_nl2sql_with_retry(
     question: str,
-    connector: DatabaseConnector = db,
+    connector: DatabaseConnector | None = None,
     model: str | None = None,
     max_rows: int | None = None,
     max_retries: int | None = None,
@@ -267,17 +268,18 @@ async def run_nl2sql_with_retry(
     if not clean_question:
         raise ValueError("Question cannot be empty.")
 
+    active_conn = connector or db_manager.get_active_connector()
     chosen_model = (model or settings.ollama_model).strip()
     base_url = (ollama_url or settings.ollama_url).rstrip("/")
     retries = settings.nl2sql_max_retries if max_retries is None else max(0, max_retries)
     max_attempts = 1 + retries
 
     live_schema = schema or inspect_database(
-        connector=connector,
+        connector=active_conn,
         include_sample_rows=True,
         sample_limit=2,
     )
-    system_prompt = build_system_prompt(live_schema, dialect=connector.dialect_name)
+    system_prompt = build_system_prompt(live_schema, dialect=active_conn.dialect_name)
 
     messages: list[dict[str, str]] = [
         {"role": "system", "content": system_prompt},
@@ -301,7 +303,7 @@ async def run_nl2sql_with_retry(
         try:
             execution = execute_read_only_query(
                 raw_sql=candidate_sql,
-                connector=connector,
+                connector=active_conn,
                 max_rows=max_rows,
             )
             return {
